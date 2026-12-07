@@ -1,0 +1,93 @@
+// ===== SETTINGS: change these before running setup() =====
+const ADMIN_PHONE = '08000000000';
+const ADMIN_PIN = '1234';
+const SALT = 'change-this-to-any-random-text';
+// ==========================================================
+
+const STATE = '10'; // Delta
+const ORDER = ['SUPER', 'LG', 'WARD', 'UNIT'];
+const PREFIX_LEN = { SUPER: 0, LG: 4, WARD: 6, UNIT: 9 };
+const MCOLS = ['ID', 'Created', 'Name', 'Phone', 'Level', 'Position', 'PUCode', 'Occupation', 'QRValue', 'Photo', 'AddedBy'];
+const UCOLS = ['Phone', 'Name', 'PinHash', 'Role', 'Prefix'];
+
+function doGet() {
+  return HtmlService.createHtmlOutputFromFile('Index')
+    .setTitle('Member Register')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+function setup() { // run once from the editor
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  [['Members', MCOLS], ['Users', UCOLS]].forEach(([n, c]) => {
+    const s = ss.getSheetByName(n) || ss.insertSheet(n);
+    if (s.getLastRow() === 0) s.appendRow(c);
+  });
+  const u = ss.getSheetByName('Users');
+  if (u.getLastRow() < 2) u.appendRow(["'" + ADMIN_PHONE, 'Super Admin', hash_(ADMIN_PIN), 'SUPER', "'" + STATE]);
+}
+
+function hash_(pin) {
+  return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, pin + SALT));
+}
+function sheet_(n) { return SpreadsheetApp.getActiveSpreadsheet().getSheetByName(n); }
+function rows_(n) {
+  const v = sheet_(n).getDataRange().getValues(), h = v.shift();
+  return v.map(r => Object.fromEntries(h.map((k, i) => [k, String(r[i])])));
+}
+function clean_(p) { return String(p).replace(/\D/g, ''); }
+
+function login(phone, pin) {
+  const u = rows_('Users').find(r => clean_(r.Phone) === clean_(phone) && r.PinHash === hash_(String(pin)));
+  if (!u) throw new Error('Wrong phone number or PIN.');
+  const user = { phone: u.Phone, name: u.Name, role: u.Role, prefix: u.Prefix };
+  const token = Utilities.getUuid();
+  CacheService.getScriptCache().put(token, JSON.stringify(user), 21600);
+  return { token, user };
+}
+
+function auth_(token) {
+  const c = CacheService.getScriptCache().get(token);
+  if (!c) throw new Error('Session expired. Please log in again.');
+  return JSON.parse(c);
+}
+
+// Every read and write is filtered here on the server
+function listMembers(token) {
+  const u = auth_(token);
+  return rows_('Members').filter(m => m.PUCode.indexOf(u.prefix) === 0).reverse();
+}
+
+function addMember(token, m) {
+  const u = auth_(token);
+  const pu = clean_(m.pu);
+  if (!m.name || !m.phone) throw new Error('Name and phone are required.');
+  if (pu.length !== 9 || pu.indexOf(STATE) !== 0) throw new Error('PU code must be 9 digits starting with ' + STATE + '.');
+  if (pu.indexOf(u.prefix) !== 0) throw new Error('That polling unit is outside your area.');
+  if ((m.photo || '').length > 45000) throw new Error('Photo is too large. Retake it.');
+  const lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    if (rows_('Members').some(r => clean_(r.Phone) === clean_(m.phone))) throw new Error('This phone number is already registered.');
+    sheet_('Members').appendRow([Utilities.getUuid().slice(0, 8), new Date(), m.name.trim(), "'" + clean_(m.phone), m.level, m.position,
+      "'" + pu, m.occupation || '', m.qr || '', m.photo || '', u.name]);
+  } finally { lock.releaseLock(); }
+  return true;
+}
+
+// Each level creates the level directly below it
+function createUser(token, a) {
+  const u = auth_(token);
+  const next = ORDER[ORDER.indexOf(u.role) + 1];
+  if (!next) throw new Error('Your level cannot create accounts.');
+  const prefix = clean_(a.prefix);
+  if (prefix.length !== PREFIX_LEN[next] || prefix.indexOf(u.prefix) !== 0) throw new Error('Area is outside your coverage.');
+  if (!a.name || !a.phone || String(a.pin).length < 4) throw new Error('Name, phone and a PIN of at least 4 digits are required.');
+  if (rows_('Users').some(r => clean_(r.Phone) === clean_(a.phone))) throw new Error('This phone already has an account.');
+  sheet_('Users').appendRow(["'" + clean_(a.phone), a.name, hash_(String(a.pin)), next, "'" + prefix]);
+  return next;
+}
+
+function listUsers(token) {
+  const u = auth_(token);
+  return rows_('Users').filter(r => r.Role !== 'SUPER' && r.Prefix.indexOf(u.prefix) === 0 && r.Prefix !== u.prefix)
+    .map(r => ({ name: r.Name, phone: r.Phone, role: r.Role, prefix: r.Prefix }));
+}

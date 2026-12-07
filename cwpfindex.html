@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en"><head><base target="_top"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--g:#0e4d3a;--ink:#12201b;--bg:#f2f5f3;--card:#fff;--line:#d5ddd8;--amber:#d99a00;--red:#b3261e}
+@media(prefers-color-scheme:dark){:root{--ink:#e8efeb;--bg:#101714;--card:#18211d;--line:#2c3a34;--g:#4fb58f}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,"Segoe UI",Roboto,sans-serif}
+header{background:#0e4d3a;color:#fff;padding:12px 16px;display:flex;align-items:center;gap:12px;border-bottom:4px solid var(--amber)}
+#logo{width:44px;height:44px;border-radius:8px;background:#fff;object-fit:contain;display:flex;align-items:center;justify-content:center;color:#0e4d3a;font-weight:700;font-size:11px}
+header h1{font-size:17px;margin:0;line-height:1.2}header small{opacity:.85}
+main{max-width:640px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}
+input,select,button{width:100%;font:inherit;padding:11px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+button{background:var(--g);color:#fff;border:0;font-weight:600;margin-top:14px;cursor:pointer}
+button.alt{background:transparent;color:var(--g);border:1px solid var(--g)}
+button:disabled{opacity:.5}
+:focus-visible{outline:3px solid var(--amber);outline-offset:1px}
+nav{display:flex;gap:6px;margin-bottom:14px}nav button{margin:0;padding:9px;background:var(--card);color:var(--ink);border:1px solid var(--line)}
+nav button.on{background:var(--g);color:#fff;border-color:var(--g)}
+.msg{padding:10px;border-radius:8px;margin-top:12px;font-size:14px}.err{background:#fde8e6;color:var(--red)}.ok{background:#e1f3ea;color:#0e4d3a}
+.hint{font-size:13px;opacity:.8;margin-top:4px}
+.m{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.m:last-child{border:0}
+.m img,.m .ph{width:56px;height:56px;border-radius:8px;object-fit:cover;background:var(--line);flex:none}
+.m b{display:block}.m span{font-size:13px;opacity:.85}
+#reader{width:100%;margin-top:8px}.hide{display:none}
+</style></head><body>
+<header><div id="logo">LOGO</div><div><h1 id="title">Group Name</h1><small id="who">Delta State member register</small></div></header>
+<main>
+<section id="login" class="card">
+  <label for="lp">Phone number</label><input id="lp" inputmode="tel" autocomplete="username">
+  <label for="lpin">PIN</label><input id="lpin" type="password" inputmode="numeric" autocomplete="current-password">
+  <button id="lbtn" onclick="doLogin()">Log in</button><div id="lmsg"></div>
+</section>
+
+<section id="app" class="hide">
+  <nav><button id="t-add" class="on" onclick="tab('add')">Register</button><button id="t-list" onclick="tab('list')">Members</button><button id="t-acc" onclick="tab('acc')">Accounts</button><button onclick="logout()">Log out</button></nav>
+
+  <div id="add" class="card">
+    <label for="photo">Photo</label>
+    <input id="photo" type="file" accept="image/*" capture="user" onchange="doPhoto(this)">
+    <img id="prev" class="hide" alt="Photo preview" style="width:96px;height:96px;object-fit:cover;border-radius:8px;margin-top:8px">
+    <label for="name">Full name</label><input id="name" autocomplete="off">
+    <label for="phone">Phone number</label><input id="phone" inputmode="tel">
+    <label for="occ">Occupation</label><input id="occ">
+    <label for="level">Level</label>
+    <select id="level" onchange="fillPos()"><option>Member</option><option>Unit</option><option>Ward</option><option>LG</option></select>
+    <label for="pos">Position</label><select id="pos"></select>
+    <label for="pu">Polling unit code (9 digits on the front of the voter card)</label>
+    <input id="pu" inputmode="numeric" maxlength="9" oninput="parsePU()">
+    <div id="puinfo" class="hint"></div>
+    <button class="alt" onclick="startScan()">Scan voter card QR</button>
+    <input id="qrfile" type="file" accept="image/*" capture="environment" class="hide" onchange="scanPhoto(this)">
+    <button class="alt hide" id="qrphoto" onclick="qrfile.click()">Scan from a photo instead</button>
+    <div id="reader"></div><div id="qrout" class="hint"></div>
+    <button id="save" onclick="saveMember()">Save member</button><div id="amsg"></div>
+  </div>
+
+  <div id="list" class="card hide"><input id="q" placeholder="Search name, phone or position" oninput="renderList()"><div id="cnt" class="hint"></div><div id="rows"></div></div>
+
+  <div id="acc" class="card hide">
+    <b id="acctitle"></b>
+    <div id="lgawrap" class="hide"><label for="lga">LGA</label><select id="lga"></select></div>
+    <label for="code" id="codelbl">Area code</label><input id="code" inputmode="numeric">
+    <label for="an">Name</label><input id="an"><label for="ap">Phone</label><input id="ap" inputmode="tel">
+    <label for="apin">PIN (min 4 digits)</label><input id="apin" inputmode="numeric">
+    <button onclick="makeUser()">Create account</button><div id="accmsg"></div>
+    <div id="ulist" style="margin-top:14px"></div>
+  </div>
+</section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<script>
+const GROUP_NAME='Group Name';           // <- put the group's name here
+const LOGO='';                           // <- paste logo URL or data:image/png;base64,... here
+const LGAS=['Aniocha North','Aniocha South','Bomadi','Burutu','Ethiope East','Ethiope West','Ika North East','Ika South','Isoko North','Isoko South','Ndokwa East','Ndokwa West','Okpe','Oshimili North','Oshimili South','Patani','Sapele','Udu','Ughelli North','Ughelli South','Ukwuani','Uvwie','Warri North','Warri South','Warri South West'];
+const POS={LG:['Chairman','Secretary','PRO','Mobilization Officer','Treasurer','Other'],Ward:['Chairman','Secretary','PRO','Mobilization Officer','Treasurer','Other'],Unit:['Coordinator','Secretary','PRO','Mobilization Officer','Other'],Member:['Member']};
+const NEXT={SUPER:'LG secretary',LG:'Ward secretary',WARD:'Unit leader'};
+let T='',U=null,DATA=[],PHOTO='',scanner=null;
+const $=id=>document.getElementById(id);
+document.title=GROUP_NAME;$('title').textContent=GROUP_NAME;
+if(LOGO){const i=document.createElement('img');i.id='logo';i.src=LOGO;i.alt='Logo';$('logo').replaceWith(i)}
+LGAS.forEach((n,i)=>$('lga').add(new Option(String(i+1).padStart(2,'0')+' - '+n,String(i+1).padStart(2,'0'))));
+fillPos();
+function msg(id,t,ok){$(id).innerHTML=t?'<div class="msg '+(ok?'ok':'err')+'">'+t+'</div>':''}
+function run(fn,btn){return google.script.run.withFailureHandler(e=>{if(btn)btn.disabled=false;fn.fail(e.message)}).withSuccessHandler(r=>{if(btn)btn.disabled=false;fn(r)})}
+function doLogin(){const b=$('lbtn');b.disabled=true;
+  const f=r=>{T=r.token;U=r.user;$('login').classList.add('hide');$('app').classList.remove('hide');
+    $('who').textContent=U.name+' - '+({SUPER:'Super Admin',LG:'LG Secretary',WARD:'Ward Secretary',UNIT:'Unit Leader'})[U.role];
+    $('t-acc').classList.toggle('hide',U.role==='UNIT');setupAcc();tab('add')};
+  f.fail=e=>msg('lmsg',e);run(f,b).login($('lp').value,$('lpin').value)}
+function logout(){T='';U=null;$('app').classList.add('hide');$('login').classList.remove('hide');$('lpin').value='';msg('lmsg','')}
+function tab(t){['add','list','acc'].forEach(x=>{$(x).classList.toggle('hide',x!==t);$('t-'+x).classList.toggle('on',x===t)});if(t==='list')loadList();if(t==='acc')loadUsers()}
+function fillPos(){const p=$('pos');p.innerHTML='';POS[$('level').value].forEach(x=>p.add(new Option(x)))}
+function parsePU(){const v=$('pu').value.replace(/\D/g,'');$('pu').value=v;
+  $('puinfo').textContent=v.length===9?(v.slice(0,2)!=='10'?'Not a Delta State code (should start with 10).':(LGAS[+v.slice(2,4)-1]||'Unknown LGA')+' - Ward '+v.slice(4,6)+' - Unit '+v.slice(6)):''}
+function doPhoto(inp){const f=inp.files[0];if(!f)return;const im=new Image();im.onload=()=>{const c=document.createElement('canvas'),s=240/Math.max(im.width,im.height);
+  c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);PHOTO=c.toDataURL('image/jpeg',.7);$('prev').src=PHOTO;$('prev').classList.remove('hide')};im.src=URL.createObjectURL(f)}
+function onQR(t){$('qrout').textContent='Scanned: '+t.slice(0,60);window._qr=t;const m=t.match(/10\d{7}/);if(m){$('pu').value=m[0];parsePU()}else $('qrout').textContent+=' (no polling unit code found in it - type the 9-digit code from the card)'}
+function startScan(){$('qrphoto').classList.remove('hide');
+  try{scanner=new Html5Qrcode('reader');scanner.start({facingMode:'environment'},{fps:10,qrbox:220},t=>{onQR(t);scanner.stop().then(()=>$('reader').innerHTML='')},()=>{}).catch(()=>$('qrout').textContent='Camera could not start. Use the photo option below.')}catch(e){$('qrout').textContent='Use the photo option below.'}}
+function scanPhoto(inp){if(!inp.files[0])return;const s=new Html5Qrcode('reader');s.scanFile(inp.files[0],false).then(onQR).catch(()=>$('qrout').textContent='No QR code found in that photo. Try again closer and in good light.')}
+function saveMember(){const b=$('save');b.disabled=true;
+  const f=()=>{msg('amsg','Member saved.',1);['name','phone','occ','pu'].forEach(i=>$(i).value='');PHOTO='';$('prev').classList.add('hide');$('puinfo').textContent='';$('qrout').textContent='';window._qr=''};
+  f.fail=e=>msg('amsg',e);
+  run(f,b).addMember(T,{name:$('name').value,phone:$('phone').value,occupation:$('occ').value,level:$('level').value,position:$('pos').value,pu:$('pu').value,qr:window._qr||'',photo:PHOTO})}
+function loadList(){$('rows').textContent='Loading...';const f=r=>{DATA=r;renderList()};f.fail=e=>$('rows').textContent=e;run(f).listMembers(T)}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c])}
+function renderList(){const q=$('q').value.toLowerCase();const r=DATA.filter(m=>(m.Name+m.Phone+m.Position+m.Level).toLowerCase().includes(q));
+  $('cnt').textContent=r.length+' member'+(r.length===1?'':'s');
+  $('rows').innerHTML=r.map(m=>{const p=m.PUCode;return '<div class="m">'+(m.Photo?'<img alt="" src="'+m.Photo+'">':'<div class="ph"></div>')+'<div><b>'+esc(m.Name)+'</b><span>'+esc(m.Level)+' '+esc(m.Position)+' - '+esc(m.Occupation)+'</span><br><span>'+esc(m.Phone)+' - '+esc(LGAS[+p.slice(2,4)-1]||'')+', Ward '+p.slice(4,6)+', Unit '+p.slice(6)+'</span></div></div>'}).join('')||'No members yet.'}
+function setupAcc(){const n=NEXT[U.role];if(!n)return;$('acctitle').textContent='Create '+n+' account';
+  $('lgawrap').classList.toggle('hide',U.role!=='SUPER');
+  $('codelbl').textContent=U.role==='LG'?'Ward code (2 digits)':U.role==='WARD'?'Polling unit code (3 digits)':'';$('code').classList.toggle('hide',U.role==='SUPER');$('codelbl').classList.toggle('hide',U.role==='SUPER')}
+function makeUser(){const prefix=U.role==='SUPER'?'10'+$('lga').value:U.prefix+$('code').value.replace(/\D/g,'');
+  const f=r=>{msg('accmsg','Account created.',1);['an','ap','apin','code'].forEach(i=>$(i).value='');loadUsers()};f.fail=e=>msg('accmsg',e);
+  run(f).createUser(T,{name:$('an').value,phone:$('ap').value,pin:$('apin').value,prefix})}
+function loadUsers(){if(U.role==='UNIT')return;const f=r=>{$('ulist').innerHTML=r.map(u=>'<div class="m"><div><b>'+esc(u.name)+'</b><span>'+esc(u.phone)+' - '+u.role+' - area '+esc(u.prefix)+'</span></div></div>').join('')};f.fail=()=>{};run(f).listUsers(T)}
+</script></body></html>
